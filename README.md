@@ -1,6 +1,8 @@
 # 今 IMA — Live Neural Feed
 
-A dark, glassmorphic news dashboard that aggregates Hacker News, TechCrunch, Stratechery, the GitHub Changelog, The Verge, Ars Technica, and WIRED into one live feed, with one Ask IMA entry point for cited answers and a side-by-side pgvector vs. naive retrieval comparison. Text generation uses Groq with Gemini fallback; embeddings stay on Gemini.
+One live feed from seven tech sources, with a chat that answers from it and cites what it used.
+
+Hacker News, TechCrunch, Stratechery, the GitHub Changelog, The Verge, Ars Technica and WIRED are pulled every five minutes, deduped and stored in Supabase. Ask IMA answers multi-hop questions over the whole archive, and you can switch between two retrieval backends for the same question and compare them side by side. Text generation runs on Groq with a Gemini fallback; embeddings stay on Gemini.
 
 
 [Open the live dashboard](https://ima-tech.vercel.app/)
