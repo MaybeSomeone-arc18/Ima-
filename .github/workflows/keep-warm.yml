@@ -8,6 +8,19 @@ on:
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 6
     steps:
       - name: Ping backend
-        run: curl -fsS https://ima-9ay9.onrender.com/api/stats -o /dev/null -w "HTTP %{http_code} in %{time_total}s\n"
+        run: |
+          url="https://ima-9ay9.onrender.com/api/stats"
+          for attempt in 1 2 3 4; do
+            code=$(curl -sS -o /dev/null -m 90 -w "%{http_code}" "$url" || echo "000")
+            echo "attempt $attempt: HTTP $code"
+            if [ "$code" = "200" ]; then
+              echo "backend is awake"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "backend did not return 200 after 4 attempts"
+          exit 1
