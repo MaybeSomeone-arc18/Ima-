@@ -1,14 +1,23 @@
 name: Keep Render backend warm
 
 # Render's free tier sleeps a service after ~15 minutes without traffic, and
-# GitHub only fires scheduled workflows a few times a day, so one short ping
-# per cron fire is not enough. Each run keeps pinging for about 5.5 hours and
-# the next scheduled run picks up where this one stops.
+# GitHub only fires scheduled workflows a few times a day, so the cron alone
+# cannot keep it awake. Each run pings every 9 minutes for about 5.5 hours,
+# then dispatches its own successor. If that hand-over fails the chain stops
+# and the cron schedule below is the fallback.
 
 on:
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
+    inputs:
+      duration_minutes:
+        description: How long this run keeps pinging (blank means 330)
+        required: false
+
+permissions:
+  actions: write
+  contents: read
 
 concurrency:
   group: keep-warm
@@ -20,11 +29,30 @@ jobs:
     timeout-minutes: 350
     steps:
       - name: Ping the backend every 10 minutes
+        env:
+          DURATION_MINUTES: ${{ github.event.inputs.duration_minutes || '330' }}
         run: |
           url="https://ima-9ay9.onrender.com/api/stats"
-          end=$((SECONDS + 19800))
+          end=$((SECONDS + DURATION_MINUTES * 60))
           while [ "$SECONDS" -lt "$end" ]; do
             code=$(curl -sS -o /dev/null -m 90 -w "%{http_code}" "$url" || echo "000")
             echo "$(date -u +%FT%TZ) HTTP $code"
             sleep 540
           done
+
+      - name: Hand over to the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code=$(curl -sS -o /tmp/dispatch.json -w "%{http_code}" -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/keep-warm.yml/dispatches" \
+            -d '{"ref":"main"}')
+          echo "hand-over dispatch returned HTTP $code"
+          if [ "$code" != "204" ]; then
+            cat /tmp/dispatch.json
+            echo "::error::hand-over failed, so the chain stops here and the cron schedule is the fallback"
+            exit 1
+          fi
